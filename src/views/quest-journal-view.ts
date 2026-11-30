@@ -1,0 +1,539 @@
+import { App, ItemView, WorkspaceLeaf, setIcon, Notice } from 'obsidian';
+import { Quest, QuestType, QuestStatus } from '../models/quest';
+import {
+	loadQuests,
+	migrateQuestObjectiveIds,
+	setQuestObjectiveCompletion,
+	setQuestStatus,
+} from '../services/quest-repository';
+import { Objective } from '../models/objective';
+import {
+	countObjectives,
+	isEffectivelyCompleted,
+} from '../engine/objective-engine';
+import { getQuestEditState } from '../engine/quest-edit-readiness';
+
+import QuestJournalPlugin from '../main';
+
+export const VIEW_TYPE = 'quest-journal-view';
+
+type JournalTab = 'all' | 'main' | 'side' | 'selected';
+
+export class QuestJournalView extends ItemView {
+	private quests: Quest[] = [];
+	private activeTab: JournalTab = 'all';
+	private selectedPath: string | null = null;
+	private showingDetail = false;
+	private objectiveExpansionOverrides = new Map<string, boolean>();
+
+	constructor(
+		leaf: WorkspaceLeaf,
+		private plugin: QuestJournalPlugin,
+	) {
+		super(leaf);
+	}
+
+	getViewType(): string {
+		return VIEW_TYPE;
+	}
+
+	getDisplayText(): string {
+		return 'Quest journal';
+	}
+
+	getIcon(): string {
+		return 'book-open';
+	}
+
+	getApp(): App {
+		return this.app;
+	}
+
+	async onOpen(): Promise<void> {
+		await this.refresh();
+	}
+
+	async refresh(): Promise<void> {
+		//console.debug('Quest Journal: refresh', performance.now());
+		this.quests = await loadQuests(this.app);
+
+		if (
+			!this.quests.some((quest) => quest.file.path === this.selectedPath)
+		) {
+			this.selectedPath = this.quests[0]?.file.path ?? null;
+		}
+
+		this.render();
+	}
+
+	private renderObjectiveText(container: HTMLElement, text: string): void {
+		const commentPattern = /<!--[\s\S]*?-->|<!--.*$/g;
+
+		let lastIndex = 0;
+
+		for (const match of text.matchAll(commentPattern)) {
+			const index = match.index;
+			const comment = match[0];
+
+			if (index > lastIndex) {
+				container.createSpan({ text: text.slice(lastIndex, index) });
+			}
+
+			const isMalformedId = /<!--\s*qj:id\b/i.test(comment);
+
+			container.createSpan({
+				cls: isMalformedId
+					? 'quest-objective-comment is-malformed'
+					: 'quest-objective-comment',
+				text: comment,
+			});
+
+			lastIndex = index + comment.length;
+		}
+
+		if (lastIndex < text.length) {
+			container.createSpan({ text: text.slice(lastIndex) });
+		}
+	}
+
+	private renderObjectives(
+		container: HTMLElement,
+		objectives: Objective[],
+		quest: Quest,
+	): void {
+		for (const objective of objectives) {
+			const item = container.createDiv({ cls: 'quest-objective-item' });
+
+			const row = item.createDiv({ cls: 'quest-objective' });
+
+			const hasChildren = objective.children.length > 0;
+
+			const checkbox = row.createEl('input', {
+				type: 'checkbox',
+			});
+
+			const canEdit =
+				getQuestEditState(quest) === 'ready' &&
+				objective.id !== undefined;
+
+			const automaticallyCompleted =
+				!objective.completed && isEffectivelyCompleted(objective);
+
+			checkbox.disabled = !canEdit;
+			checkbox.checked = isEffectivelyCompleted(objective);
+
+			checkbox.toggleClass(
+				'quest-objective-auto-completed',
+				automaticallyCompleted,
+			);
+
+			if (canEdit) {
+				checkbox.addEventListener('change', () => {
+					const manuallyCompleted = automaticallyCompleted
+						? true
+						: checkbox.checked;
+					void this.updateQuestObjectiveCompletion(
+						quest,
+						objective,
+						checkbox,
+						manuallyCompleted,
+					);
+				});
+			}
+
+			this.renderObjectiveText(row, objective.text);
+
+			if (hasChildren) {
+				let expanded =
+					(objective.id !== undefined
+						? this.objectiveExpansionOverrides.get(objective.id)
+						: undefined) ?? !isEffectivelyCompleted(objective);
+
+				const toggleButton = row.createEl('button', {
+					cls: 'quest-objective-toggle clickable-icon',
+					attr: {
+						'aria-label': 'Toggle subobjectives',
+						'aria-expanded': String(expanded),
+					},
+				});
+
+				setIcon(
+					toggleButton,
+					expanded ? 'chevron-down' : 'chevron-right',
+				);
+
+				const childContainer = item.createDiv({
+					cls: 'quest-objective-children',
+				});
+
+				this.renderObjectives(
+					childContainer,
+					objective.children,
+					quest,
+				);
+
+				childContainer.hidden = !expanded;
+
+				const button = toggleButton;
+				button.addEventListener('click', () => {
+					expanded = !expanded;
+
+					if (objective.id !== undefined) {
+						this.objectiveExpansionOverrides.set(
+							objective.id,
+							expanded,
+						);
+					}
+
+					childContainer.hidden = !expanded;
+
+					setIcon(
+						button,
+						expanded ? 'chevron-down' : 'chevron-right',
+					);
+
+					button.setAttr('aria-expanded', String(expanded));
+				});
+			}
+		}
+	}
+
+	private async updateQuestObjectiveCompletion(
+		quest: Quest,
+		objective: Objective,
+		checkbox: HTMLInputElement,
+		manuallyCompleted: boolean,
+	): Promise<void> {
+		if (!objective.id) return;
+
+		checkbox.disabled = true;
+
+		try {
+			await setQuestObjectiveCompletion(
+				this.app,
+				quest.file,
+				objective.id,
+				manuallyCompleted,
+			);
+		} catch (error) {
+			console.error('Quest Journal: Objective completion failed', error);
+
+			new Notice(
+				'Unable to update objective completion. Check the console for details.',
+			);
+
+			checkbox.checked = isEffectivelyCompleted(objective);
+			checkbox.disabled = false;
+		}
+	}
+
+	private async updateQuestStatus(
+		quest: Quest,
+		status: QuestStatus,
+		selector: HTMLSelectElement,
+	): Promise<void> {
+		if (quest.status === status) return;
+
+		selector.disabled = true;
+
+		try {
+			await setQuestStatus(this.app, quest.file, status);
+		} catch (error) {
+			console.error('Quest Journal: Quest status update failed', error);
+
+			new Notice(
+				'Unable to update quest status. Check the console for details.',
+			);
+
+			selector.value = quest.status;
+			selector.disabled = false;
+		}
+	}
+
+	private getVisibleQuests(): Quest[] {
+		return this.quests
+			.filter((quest) => {
+				if (this.activeTab === 'all') return true;
+				if (this.activeTab === 'selected') {
+					return quest.selected;
+				}
+				return quest.type === this.activeTab;
+			})
+			.sort((a, b) => {
+				if (a.selected && !b.selected) {
+					return -1;
+				}
+				if (b.selected && !a.selected) {
+					return 1;
+				}
+				return a.title.localeCompare(b.title);
+			});
+	}
+
+	private async approveObjectiveMigration(
+		quest: Quest,
+		button: HTMLButtonElement,
+	): Promise<void> {
+		button.disabled = true;
+		button.setText('Updating...');
+
+		try {
+			await migrateQuestObjectiveIds(this.app, quest.file);
+			await this.refresh();
+
+			new Notice('Quest objectives updated successfully.');
+		} catch (error) {
+			console.error('Quest Journal: Objective migration failed', error);
+
+			new Notice(
+				`Unable to update objective IDs. Check the console for details.`,
+			);
+
+			try {
+				await this.refresh();
+			} catch (refreshError) {
+				console.error(
+					'Quest Journal: Failed to refresh after migration error',
+					refreshError,
+				);
+
+				button.disabled = false;
+				button.setText('Update and enable editing');
+			}
+		}
+	}
+
+	private renderEditNotice(container: HTMLElement, quest: Quest): void {
+		const editState = getQuestEditState(quest);
+
+		if (editState === 'ready') {
+			return;
+		}
+
+		const notice = container.createDiv({ cls: 'quest-edit-notice' });
+
+		if (editState === 'migration-required') {
+			notice.createEl('strong', { text: 'One-time update required' });
+
+			notice.createEl('p', {
+				text: 'This quest needs objective identifiers before editing can be enabled. Your existing objectives and completion states will be preserved.',
+			});
+
+			const updateButton = notice.createEl('button', {
+				text: 'Update and enable editing',
+				cls: 'mod-cta',
+			});
+
+			updateButton.addEventListener('click', () => {
+				void this.approveObjectiveMigration(quest, updateButton);
+			});
+			return;
+		}
+
+		notice.createEl('strong', { text: 'Objective editing unavailable.' });
+
+		notice.createEl('p', {
+			text: 'This quest contains invalid or duplicate objective identifiers. Open the source note to resolve the issue before editing.',
+		});
+	}
+
+	private render(): void {
+		const root = this.contentEl;
+		root.empty();
+		root.addClass('quest-journal');
+
+		const header = root.createDiv({ cls: 'quest-header' });
+		header.createEl('h2', { text: 'Quest journal' });
+
+		const refreshButton = header.createEl('button', {
+			cls: 'clickable-icon',
+			attr: { 'aria-label': 'Refresh quests' },
+		});
+		setIcon(refreshButton, 'refresh-cw');
+		refreshButton.addEventListener('click', () => {
+			void this.refresh();
+		});
+
+		const tabs = root.createDiv({ cls: 'quest-tabs' });
+
+		const tabNames: { id: JournalTab; label: string }[] = [
+			{ id: 'all', label: 'All' },
+			{ id: 'main', label: 'Main' },
+			{ id: 'side', label: 'Side' },
+			{ id: 'selected', label: 'Selected' },
+		];
+
+		for (const tab of tabNames) {
+			const button = tabs.createEl('button', {
+				text: tab.label,
+				cls: this.activeTab === tab.id ? 'is-active' : '',
+			});
+
+			button.addEventListener('click', () => {
+				this.activeTab = tab.id;
+				this.showingDetail = false;
+				this.render();
+			});
+		}
+
+		const layout = root.createDiv({
+			cls: 'quest-layout' + (this.showingDetail ? ' show-detail' : ''),
+		});
+
+		const list = layout.createDiv({ cls: 'quest-list' });
+		const detail = layout.createDiv({ cls: 'quest-detail' });
+
+		const visible = this.getVisibleQuests();
+
+		for (const type of ['main', 'side'] as QuestType[]) {
+			const group = visible.filter((quest) => quest.type === type);
+			if (group.length === 0) continue;
+
+			list.createEl('h4', {
+				text: `${type === 'main' ? 'Main' : 'Side'} Quests (${group.length})`,
+			});
+
+			for (const quest of group) {
+				const row = list.createDiv({
+					cls:
+						'quest-list-item' +
+						(quest.file.path === this.selectedPath
+							? ' is-selected'
+							: ''),
+				});
+
+				const icon = row.createSpan({ cls: 'quest-status-icon' });
+				const iconNames: Record<QuestStatus, string> = {
+					available: 'circle',
+					paused: 'pause-circle',
+					completed: 'check-circle-2',
+				};
+				setIcon(
+					icon,
+					quest.selected ? 'bookmark-check' : iconNames[quest.status],
+				);
+
+				const label = row.createDiv({ cls: 'quest-list-label' });
+				label.createDiv({ text: quest.title });
+
+				const counts = countObjectives(quest.objectives);
+
+				label.createEl('small', {
+					text: `${counts.completed}/${counts.total} objectives`,
+				});
+
+				row.addEventListener('click', () => {
+					if (
+						this.selectedPath !== quest.file.path ||
+						!this.showingDetail
+					) {
+						this.objectiveExpansionOverrides.clear();
+					}
+
+					this.selectedPath = quest.file.path;
+					this.showingDetail = true;
+					this.render();
+				});
+			}
+		}
+
+		const selected = visible.find(
+			(quest) => quest.file.path === this.selectedPath,
+		);
+
+		if (!selected) {
+			detail.createEl('p', {
+				text: 'Select a quest to view its details.',
+				cls: 'quest-muted',
+			});
+			return;
+		}
+
+		const back = detail.createEl('button', {
+			text: '← back to quests',
+			cls: 'quest-back',
+		});
+		back.addEventListener('click', () => {
+			this.objectiveExpansionOverrides.clear();
+			this.showingDetail = false;
+			this.render();
+		});
+
+		detail.createEl('h2', { text: selected.title });
+
+		const status = detail.createDiv({ cls: 'quest-detail-status' });
+
+		status.createSpan({ text: 'Status: ' });
+
+		const statusSelector = status.createEl('select', {
+			attr: {
+				'aria-label': 'Quest status',
+			},
+		});
+
+		const statusLabels: Record<QuestStatus, string> = {
+			available: 'Available',
+			paused: 'Paused',
+			completed: 'Completed',
+		};
+
+		for (const value of Object.keys(statusLabels) as QuestStatus[]) {
+			statusSelector.createEl('option', {
+				value,
+				text: statusLabels[value],
+			});
+		}
+		statusSelector.value = selected.status;
+
+		statusSelector.addEventListener('change', () => {
+			void this.updateQuestStatus(
+				selected,
+				statusSelector.value as QuestStatus,
+				statusSelector,
+			);
+		});
+
+		if (selected.selected) {
+			status.createSpan({ text: ' • Selected' });
+		}
+
+		this.renderEditNotice(detail, selected);
+
+		if (selected.deadline) {
+			detail.createEl('p', {
+				text: `Deadline: ${selected.deadline}`,
+				cls: 'quest-muted',
+			});
+		}
+
+		detail.createEl('h3', { text: 'Description' });
+		detail.createEl('p', {
+			text: selected.description || 'No description.',
+		});
+
+		detail.createEl('h3', { text: 'Objectives' });
+
+		if (selected.objectives.length === 0) {
+			detail.createEl('p', {
+				text: 'No objectives.',
+				cls: 'quest-muted',
+			});
+		}
+
+		// Render objectives
+		this.renderObjectives(detail, selected.objectives, selected);
+
+		if (selected.notes) {
+			detail.createEl('h3', { text: 'Notes' });
+			detail.createEl('p', { text: selected.notes });
+		}
+
+		const openNote = detail.createEl('button', {
+			text: 'Open source note',
+		});
+
+		openNote.addEventListener('click', () => {
+			void this.app.workspace.getLeaf('tab').openFile(selected.file);
+		});
+	}
+}

@@ -1,8 +1,217 @@
-/*
+.quest-journal {
+	height: 100%;
+	display: flex;
+	flex-direction: column;
+	container-type: inline-size;
+}
 
-This CSS file will be included with your plugin, and
-available in the app when your plugin is enabled.
+.quest-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 8px 16px;
+}
 
-If your plugin does not need CSS, delete this file.
+.quest-header h2 {
+	margin: 0;
+}
 
-*/
+.quest-tabs {
+	display: flex;
+	gap: 6px;
+	padding: 8px 16px;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.quest-tabs button {
+	flex: 1;
+	min-width: 0;
+}
+
+.quest-tabs button.is-active {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.quest-layout {
+	display: grid;
+	grid-template-columns: minmax(200px, 35%) minmax(0, 1fr);
+	flex: 1;
+	min-height: 0;
+}
+
+.quest-list {
+	overflow-y: auto;
+	border-right: 1px solid var(--background-modifier-border);
+	padding: 12px;
+}
+
+.quest-list h4 {
+	margin: 16px 8px 8px;
+	color: var(--text-muted);
+	text-transform: uppercase;
+	font-size: 0.75em;
+}
+
+.quest-list-item {
+	display: flex;
+	gap: 10px;
+	align-items: center;
+	padding: 10px;
+	border-radius: var(--radius-s);
+	cursor: pointer;
+}
+
+.quest-list-item:hover {
+	background: var(--background-modifier-hover);
+}
+
+.quest-list-item.is-selected {
+	background: var(--background-secondary);
+}
+
+.quest-status-icon {
+	flex-shrink: 0;
+	color: var(--text-muted);
+}
+
+.quest-list-label {
+	min-width: 0;
+}
+
+.quest-list-label small {
+	display: block;
+	color: var(--text-muted);
+	margin-top: 3px;
+}
+
+.quest-detail {
+	padding: 20px;
+	overflow-y: auto;
+	min-width: 0;
+}
+
+.quest-detail h2 {
+	margin-top: 0;
+}
+
+.quest-detail h3 {
+	margin-top: 24px;
+}
+
+.quest-detail-status {
+	color: var(--text-accent);
+	text-transform: capitalize;
+}
+
+.quest-objective-item {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+}
+
+.quest-objective {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.quest-objective-auto-completed:checked {
+	--checkbox-color: var(--color-blue);
+	--checkbox-color-hover: var(--color-blue);
+	--checkbox-marker-color: var(--text-on-accent);
+}
+
+.quest-objective-auto-completed:checked:disabled {
+    opacity: 1;
+    cursor: default;
+}
+
+.quest-objective-children {
+	display: flex;
+	flex-direction: column;
+	margin-left: 20px;
+	padding-left: 12px;
+	border-left: 1px solid var(--background-modifier-border);
+}
+
+.quest-objective input {
+	margin-top: 3px;
+}
+
+.quest-objective input[type='checkbox'] {
+	flex-shrink: 0;
+}
+
+.quest-objective-toggle {
+	flex-shrink: 0;
+	width: 20px;
+	height: 20px;
+	padding: 2px;
+	margin: 0;
+}
+
+.quest-objective-children[hidden] {
+	display: none;
+}
+
+.quest-objective-comment {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.quest-objective-comment.is-malformed {
+	color: var(--text-error);
+}
+
+.quest-muted {
+	color: var(--text-muted);
+}
+
+.quest-back {
+	display: none;
+	margin-bottom: 16px;
+}
+
+.quest-edit-notice {
+	margin: 1rem 0;
+	padding: 0.75rem 1rem;
+	border: 1px solid var(--background-modifier-border);
+	border-left: 3px solid var(--text-warning);
+	border-radius: var(--radius-s);
+	background: var(--background-secondary);
+}
+
+@container (max-width: 600px) {
+	.quest-layout {
+		display: block;
+		position: relative;
+	}
+
+	.quest-list,
+	.quest-detail {
+		height: 100%;
+		border: none;
+	}
+
+	.quest-detail {
+		display: none;
+	}
+
+	.quest-layout.show-detail .quest-list {
+		display: none;
+	}
+
+	.quest-layout.show-detail .quest-detail {
+		display: block;
+	}
+
+	.quest-back {
+		display: inline-block;
+	}
+
+	.quest-tabs {
+		padding: 8px;
+		gap: 4px;
+	}
+}

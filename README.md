@@ -1,92 +1,97 @@
-# Obsidian Sample Plugin
+# Quest Journal
 
-This is a sample plugin for Obsidian (https://obsidian.md).
+Quest Journal is an Obsidian community plugin for organizing Markdown notes as
+main and side quests. It provides a two-pane journal, nested objective tracking,
+completion counts, interactive quest status management, quest type filters, and a
+selected-quest view without adding XP, streaks, or other active gamification.
 
-This project uses TypeScript to provide type checking and documentation.
-The repo depends on the latest plugin API (obsidian.d.ts) in TypeScript Definition format, which contains TSDoc comments describing what it does.
+The journal supports interactive objective checkboxes for quests with valid
+objective IDs. Quests with missing objective IDs can be migrated directly from
+the journal to enable objective editing. Objective editing remains blocked for
+quests containing malformed or duplicate objective IDs until the issues are
+manually resolved.
 
-This sample plugin demonstrates some of the basic functionality the plugin API can do.
+Quest statuses can be changed directly through the journal. Completing a quest
+through the journal automatically clears its prioritisation without modifying
+its objectives. Quest completion remains independent of objective completion,
+and direct Markdown edits preserve independent control over both status and
+prioritisation.
 
-- Adds a ribbon icon, which shows a Notice when clicked.
-- Adds a command "Open modal (simple)" which opens a Modal.
-- Adds a plugin setting tab to the settings page.
-- Registers a global click event and outputs a Notice on click.
-- Registers a global interval which logs 'setInterval' to the console.
+## Quest format
 
-## First time developing plugins?
+Store quest notes beneath the `Quests/` folder. Frontmatter supports:
 
-Quick starting guide for new plugin devs:
-
-- Check if [someone already developed a plugin for what you want](https://obsidian.md/plugins)! There might be an existing plugin similar enough that you can partner up with.
-- Make a copy of this repo as a template with the "Use this template" button (login to GitHub if you don't see it).
-- Clone your repo to a local development folder. For convenience, you can place this folder in your `.obsidian/plugins/your-plugin-name` folder.
-- Install NodeJS, then run `npm i` in the command line under your repo folder.
-- Run `npm run dev` to compile your plugin from `src/main.ts` to `main.js`.
-- Make changes to `src/main.ts` (or create new `.ts` files). Those changes should be automatically compiled into `main.js`.
-- Reload Obsidian to load the new version of your plugin.
-- Enable plugin in settings window.
-- For updates to the Obsidian API run `npm update` in the command line under your repo folder.
-
-## Releasing new releases
-
-- Update your `manifest.json` with your new version number, such as `1.0.1`, and the minimum Obsidian version required for your latest release.
-- Update your `versions.json` file with `"new-plugin-version": "minimum-obsidian-version"` so older versions of Obsidian can download an older version of your plugin that's compatible.
-- Create new GitHub release using your new version number as the "Tag version". Use the exact version number, don't include a prefix `v`. See here for an example: https://github.com/obsidianmd/obsidian-sample-plugin/releases
-- Upload the files `manifest.json`, `main.js`, `styles.css` as binary attachments. Note: The manifest.json file must be in two places, first the root path of your repository and also in the release.
-- Publish the release.
-
-> You can simplify the version bump process by running `npm version patch`, `npm version minor` or `npm version major` after updating `minAppVersion` manually in `manifest.json`.
-> The command will bump version in `manifest.json` and `package.json`, and add the entry for the new version to `versions.json`
-
-## Adding your plugin to the community plugin list
-
-- Check the [plugin guidelines](https://docs.obsidian.md/Plugins/Releasing/Plugin+guidelines).
-- Publish an initial version.
-- Make sure you have a `README.md` file in the root of your repo.
-- Make a pull request at https://github.com/obsidianmd/obsidian-releases to add your plugin.
-
-## How to use
-
-- Clone this repo.
-- Make sure your NodeJS is at least v18 (`node --version`).
-- `npm i` to install dependencies.
-- `npm run dev` to start compilation in watch mode.
-
-## Manually installing the plugin
-
-- Copy over `main.js`, `styles.css`, `manifest.json` to your vault `VaultFolder/.obsidian/plugins/your-plugin-id/`.
-
-## Improve code quality with eslint
-
-- [ESLint](https://eslint.org/) is a tool that analyzes your code to quickly find problems. You can run ESLint against your plugin to find common bugs and ways to improve your code.
-- This project already has eslint preconfigured, you can invoke a check by running`npm run lint`
-- Together with a custom eslint [plugin](https://github.com/obsidianmd/eslint-plugin) for Obsidan specific code guidelines.
-- A GitHub action is preconfigured to automatically lint every commit on all branches.
-
-## Funding URL
-
-You can include funding URLs where people who use your plugin can financially support it.
-
-The simple way is to set the `fundingUrl` field to your link in your `manifest.json` file:
-
-```json
-{
-	"fundingUrl": "https://buymeacoffee.com"
-}
+```yaml
+---
+quest_type: main
+quest_status: available
+quest_selected: true
+deadline: 2026-12-31
+---
 ```
 
-If you have multiple URLs, you can also do:
+- `quest_type`: `main` or `side`; defaults to `main`.
+- `quest_status`: `available`, `paused`, or `completed`; defaults to `available`.
+- `quest_selected`: `true` when the quest is prioritised, independently of its status.
+- `deadline`: optional text displayed in the quest detail.
 
-```json
-{
-	"fundingUrl": {
-		"Buy Me a Coffee": "https://buymeacoffee.com",
-		"GitHub Sponsor": "https://github.com/sponsors",
-		"Patreon": "https://www.patreon.com/"
-	}
-}
+For compatibility, the legacy value `quest_status: selected` is interpreted as
+an available quest with `quest_selected: true`.
+
+Quest content uses level-two sections and Markdown task lists:
+
+```markdown
+## Description
+Prepare for the journey.
+
+## Objectives
+- [ ] Gather supplies <!-- qj:id=example-uuid-1 -->
+    - [x] Pack a map <!-- qj:id=example-uuid-2  -->
+
+Objective IDs are generated automatically during migration.
+The IDs above are illustrative; generated IDs use UUIDs.
+
+## Notes
+Optional supporting information.
+```
+Objective IDs are generated automatically during migration. 
+The generated-UUID values above are placeholders for illustration.
+
+For detailed information about quest file structure, objective IDs,
+validation, migration, completion semantics, and quest status persistence,
+see the [Markdown format specification](docs/markdown-format.md).
+
+## Development
+
+Use the current Node.js LTS release and npm.
+
+```bash
+npm install
+npm test
+npm run build
+npm run lint
 ```
 
-## API Documentation
+Run `npm run dev` for an esbuild watch process. The production build creates
+`main.js` at the plugin root; generated build output and `node_modules/` should
+not be committed.
 
-See https://docs.obsidian.md
+## Manual installation
+
+Copy `main.js`, `manifest.json`, and `styles.css` into:
+
+```text
+<Vault>/.obsidian/plugins/quest-journal/
+```
+
+Reload Obsidian, then enable **Quest Journal** under
+**Settings → Community plugins**.
+
+## Privacy
+
+Quest Journal operates locally. It does not make network requests, collect
+analytics, or transmit vault data.
+
+## License
+
+[0BSD](LICENSE)
