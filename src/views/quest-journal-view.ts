@@ -12,7 +12,10 @@ import {
 	isEffectivelyCompleted,
 } from '../engine/objective-engine';
 import { getQuestEditState } from '../engine/quest-edit-readiness';
-
+import {
+	getQuestDisplayStatus,
+	QuestDisplayStatus,
+} from '../engine/quest-engine';
 import QuestJournalPlugin from '../main';
 
 export const VIEW_TYPE = 'quest-journal-view';
@@ -402,16 +405,29 @@ export class QuestJournalView extends ItemView {
 							: ''),
 				});
 
+				const displayStatus = getQuestDisplayStatus(quest);
+
 				const icon = row.createSpan({ cls: 'quest-status-icon' });
-				const iconNames: Record<QuestStatus, string> = {
+
+				const iconNames: Record<QuestDisplayStatus, string> = {
 					available: 'circle',
+					'in-progress': 'circle-dot',
 					paused: 'pause-circle',
 					completed: 'check-circle-2',
 				};
-				setIcon(
-					icon,
-					quest.selected ? 'bookmark-check' : iconNames[quest.status],
-				);
+
+				const displayStatusLabels: Record<QuestDisplayStatus, string> =
+					{
+						available: 'Available',
+						'in-progress': 'In progress',
+						paused: 'Paused',
+						completed: 'Completed',
+					};
+
+				setIcon(icon, iconNames[displayStatus]);
+
+				icon.setAttr('title', displayStatusLabels[displayStatus]);
+				icon.setAttr('aria-label', displayStatusLabels[displayStatus]);
 
 				const label = row.createDiv({ cls: 'quest-list-label' });
 				label.createDiv({ text: quest.title });
@@ -421,6 +437,22 @@ export class QuestJournalView extends ItemView {
 				label.createEl('small', {
 					text: `${counts.completed}/${counts.total} objectives`,
 				});
+
+				const priorityIcon = row.createSpan({
+					cls: 'quest-priority-icon',
+				});
+
+				setIcon(
+					priorityIcon,
+					quest.selected ? 'bookmark-check' : 'bookmark',
+				);
+
+				priorityIcon.toggleClass('is-prioritised', quest.selected);
+
+				const priorityLabel = quest.selected ? 'Prioritised' : 'Not prioritised';
+
+				priorityIcon.setAttr('title', priorityLabel);
+				priorityIcon.setAttr('aria-label', priorityLabel);
 
 				row.addEventListener('click', () => {
 					if (

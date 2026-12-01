@@ -5,6 +5,23 @@
 	container-type: inline-size;
 }
 
+.quest-journal .quest-list-label {
+    flex: 1;
+    min-width: 0;
+}
+
+.quest-journal .quest-priority-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: var(--text-muted);
+}
+
+.quest-journal .quest-priority-icon.is-prioritised {
+    color: var(--interactive-accent);
+}
+
 .quest-header {
 	display: flex;
 	align-items: center;
