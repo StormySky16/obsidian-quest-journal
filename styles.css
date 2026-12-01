@@ -117,8 +117,53 @@
 }
 
 .quest-detail-status {
-	color: var(--text-accent);
-	text-transform: capitalize;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.quest-status-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.quest-status-indicator {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 500;
+    color: var(--text-accent);
+}
+
+.quest-status-manage {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.quest-status-chevron {
+    display: flex;
+    align-items: center;
+}
+
+.quest-status-panel {
+    padding: 12px;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: var(--radius-m);
+    background: var(--background-secondary);
+}
+
+.quest-status-panel[hidden] {
+    display: none;
+}
+
+.quest-status-panel select {
+    width: 100%;
 }
 
 .quest-objective-item {

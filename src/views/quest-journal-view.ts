@@ -22,12 +22,27 @@ export const VIEW_TYPE = 'quest-journal-view';
 
 type JournalTab = 'all' | 'main' | 'side' | 'selected';
 
+const QUEST_STATUS_ICONS: Record<QuestDisplayStatus, string> = {
+	available: 'circle',
+	'in-progress': 'circle-dot',
+	paused: 'pause-circle',
+	completed: 'check-circle-2',
+};
+
+const QUEST_STATUS_LABELS: Record<QuestDisplayStatus, string> = {
+	available: 'Available',
+	'in-progress': 'In progress',
+	paused: 'Paused',
+	completed: 'Completed',
+};
+
 export class QuestJournalView extends ItemView {
 	private quests: Quest[] = [];
 	private activeTab: JournalTab = 'all';
 	private selectedPath: string | null = null;
 	private showingDetail = false;
 	private objectiveExpansionOverrides = new Map<string, boolean>();
+	private expandedStatusQuestPath: string | null = null;
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -64,6 +79,7 @@ export class QuestJournalView extends ItemView {
 			!this.quests.some((quest) => quest.file.path === this.selectedPath)
 		) {
 			this.selectedPath = this.quests[0]?.file.path ?? null;
+			this.expandedStatusQuestPath = null;
 		}
 
 		this.render();
@@ -340,6 +356,79 @@ export class QuestJournalView extends ItemView {
 		});
 	}
 
+	private renderQuestStatus(container: HTMLElement, quest: Quest): void {
+		const displayStatus = getQuestDisplayStatus(quest);
+
+		const status = container.createDiv({ cls: 'quest-detail-status' });
+
+		const header = status.createDiv({ cls: 'quest-status-header' });
+
+		const indicator = header.createDiv({ cls: 'quest-status-indicator' });
+
+		const icon = indicator.createSpan({ cls: 'quest-status-icon' });
+
+		setIcon(icon, QUEST_STATUS_ICONS[displayStatus]);
+
+		indicator.createSpan({ text: QUEST_STATUS_LABELS[displayStatus] });
+
+		const toggle = header.createEl('button', {
+			cls: 'quest-status-manage',
+			attr: { type: 'button' },
+		});
+
+		toggle.createSpan({ text: 'Manage status' });
+
+		const chevron = toggle.createSpan({ cls: 'quest-status-chevron' });
+
+		const panel = status.createDiv({ cls: 'quest-status-panel' });
+
+		const updateExpansion = (): void => {
+			const expanded = this.expandedStatusQuestPath === quest.file.path;
+
+			panel.hidden = !expanded;
+
+			toggle.setAttr('aria-expanded', String(expanded));
+
+			setIcon(chevron, expanded ? 'chevron-up' : 'chevron-down');
+		};
+
+		toggle.addEventListener('click', () => {
+			this.expandedStatusQuestPath =
+				this.expandedStatusQuestPath === quest.file.path
+					? null
+					: quest.file.path;
+
+			updateExpansion();
+		});
+
+		updateExpansion();
+
+		const statusSelector = panel.createEl('select', {
+			attr: {
+				'aria-label': 'Quest status',
+			},
+		});
+
+		const statuses: QuestStatus[] = ['available', 'paused', 'completed'];
+
+		for (const value of statuses) {
+			statusSelector.createEl('option', {
+				value,
+				text: QUEST_STATUS_LABELS[value],
+			});
+		}
+
+		statusSelector.value = quest.status;
+
+		statusSelector.addEventListener('change', () => {
+			void this.updateQuestStatus(
+				quest,
+				statusSelector.value as QuestStatus,
+				statusSelector,
+			);
+		});
+	}
+
 	private render(): void {
 		const root = this.contentEl;
 		root.empty();
@@ -375,6 +464,7 @@ export class QuestJournalView extends ItemView {
 			button.addEventListener('click', () => {
 				this.activeTab = tab.id;
 				this.showingDetail = false;
+				this.expandedStatusQuestPath = null;
 				this.render();
 			});
 		}
@@ -409,25 +499,10 @@ export class QuestJournalView extends ItemView {
 
 				const icon = row.createSpan({ cls: 'quest-status-icon' });
 
-				const iconNames: Record<QuestDisplayStatus, string> = {
-					available: 'circle',
-					'in-progress': 'circle-dot',
-					paused: 'pause-circle',
-					completed: 'check-circle-2',
-				};
+				setIcon(icon, QUEST_STATUS_ICONS[displayStatus]);
 
-				const displayStatusLabels: Record<QuestDisplayStatus, string> =
-					{
-						available: 'Available',
-						'in-progress': 'In progress',
-						paused: 'Paused',
-						completed: 'Completed',
-					};
-
-				setIcon(icon, iconNames[displayStatus]);
-
-				icon.setAttr('title', displayStatusLabels[displayStatus]);
-				icon.setAttr('aria-label', displayStatusLabels[displayStatus]);
+				icon.setAttr('title', QUEST_STATUS_LABELS[displayStatus]);
+				icon.setAttr('aria-label', QUEST_STATUS_LABELS[displayStatus]);
 
 				const label = row.createDiv({ cls: 'quest-list-label' });
 				label.createDiv({ text: quest.title });
@@ -449,7 +524,9 @@ export class QuestJournalView extends ItemView {
 
 				priorityIcon.toggleClass('is-prioritised', quest.selected);
 
-				const priorityLabel = quest.selected ? 'Prioritised' : 'Not prioritised';
+				const priorityLabel = quest.selected
+					? 'Prioritised'
+					: 'Not prioritised';
 
 				priorityIcon.setAttr('title', priorityLabel);
 				priorityIcon.setAttr('aria-label', priorityLabel);
@@ -460,6 +537,7 @@ export class QuestJournalView extends ItemView {
 						!this.showingDetail
 					) {
 						this.objectiveExpansionOverrides.clear();
+						this.expandedStatusQuestPath = null;
 					}
 
 					this.selectedPath = quest.file.path;
@@ -488,45 +566,16 @@ export class QuestJournalView extends ItemView {
 		back.addEventListener('click', () => {
 			this.objectiveExpansionOverrides.clear();
 			this.showingDetail = false;
+			this.expandedStatusQuestPath = null;
 			this.render();
 		});
 
 		detail.createEl('h2', { text: selected.title });
 
-		const status = detail.createDiv({ cls: 'quest-detail-status' });
-
-		status.createSpan({ text: 'Status: ' });
-
-		const statusSelector = status.createEl('select', {
-			attr: {
-				'aria-label': 'Quest status',
-			},
-		});
-
-		const statusLabels: Record<QuestStatus, string> = {
-			available: 'Available',
-			paused: 'Paused',
-			completed: 'Completed',
-		};
-
-		for (const value of Object.keys(statusLabels) as QuestStatus[]) {
-			statusSelector.createEl('option', {
-				value,
-				text: statusLabels[value],
-			});
-		}
-		statusSelector.value = selected.status;
-
-		statusSelector.addEventListener('change', () => {
-			void this.updateQuestStatus(
-				selected,
-				statusSelector.value as QuestStatus,
-				statusSelector,
-			);
-		});
+		this.renderQuestStatus(detail, selected);
 
 		if (selected.selected) {
-			status.createSpan({ text: ' • Selected' });
+			detail.createDiv({ cls: 'quest-muted', text: 'Prioritised' });
 		}
 
 		this.renderEditNotice(detail, selected);
