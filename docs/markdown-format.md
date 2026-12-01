@@ -46,6 +46,32 @@ with `quest_selected: true`.
 Certain journal operations may update both properties together (see Quest status editing and persistence below).
 These operations do not impose additional validity constraints on the stored frontmatter.
 
+### Derived display status
+
+Quest Journal distinguishes between persisted quest status and derived display status.
+
+The persisted `quest_status` property supports `available`, `paused`, and `completed`. The journal additionally derives an `in-progress` display status from prioritisation and recorded quest progress.
+
+| Persisted status | Prioritised | Recorded progress | Display status |
+| --- | --- | --- | --- |
+| `available` | No | No | Available |
+| `available` | Yes | No | In Progress |
+| `available` | No | Yes | In Progress |
+| `available` | Yes | Yes | In Progress |
+| `paused` | Either | Either | Paused |
+| `completed` | Either | Either | Completed |
+
+Recorded quest progress currently means that at least one objective is effectively complete, as defined in Section 6.
+
+Prioritisation alone does not constitute recorded progress, but it is sufficient for an available quest to display as In Progress.
+
+Display status is recalculated from the current quest state. An available quest returns to displaying Available when it is no
+longer prioritised and has no effectively completed objectives.
+
+Explicit paused and completed statuses take precedence over prioritisation and recorded progress.
+
+The `in-progress` status is not persisted in Markdown and is not a supported value of `quest_status`.
+
 ## 3. Sections
 
 Quest Journal recognizes level-two headings written as `## Heading`. Heading names are trimmed and matched case-insensitively. Currently used sections are:
@@ -242,6 +268,8 @@ The journal provides guided operations for modifying quest state, while Markdown
 - The parser does not enforce a formal Markdown grammar; it recognizes the specific heading and checkbox patterns described above.
 - Duplicate `## Objectives` headings are not merged and should be avoided.
 - A stable quest identifier, cross-quest relationships, and recurring objective semantics are future work, not part of the present file-format contract.
+- Derived quest display status may differ from the persisted `quest_status` value. In Progress is computed by the journal
+and does not require an additional frontmatter property.
 
 ## 10. Maintenance rule
 

@@ -17,6 +17,16 @@ its objectives. Quest completion remains independent of objective completion,
 and direct Markdown edits preserve independent control over both status and
 prioritisation.
 
+Quest Journal derives an In Progress status for available quests that are 
+prioritised or have at least one effectively completed objective. This status
+updates automatically as quest progress and prioritisation change, without
+modifying the stored quest status. Paused and completed quests retain their 
+explicit statuses.
+
+The quest list displays status and prioritisation independently. Status icons
+indicate whether a quest is Available, In Progress, Paused, or Completed, while 
+a separate bookmark icon indicates whether the quest is prioritised.
+
 ## Quest format
 
 Store quest notes beneath the `Quests/` folder. Frontmatter supports:
@@ -31,7 +41,8 @@ deadline: 2026-12-31
 ```
 
 - `quest_type`: `main` or `side`; defaults to `main`.
-- `quest_status`: `available`, `paused`, or `completed`; defaults to `available`.
+- `quest_status`: `available`, `paused`, or `completed`; defaults to `available`. 
+  In Progress is a derived display status, not a supported `quest_status` value.
 - `quest_selected`: `true` when the quest is prioritised, independently of its status.
 - `deadline`: optional text displayed in the quest detail.
 
@@ -47,9 +58,6 @@ Prepare for the journey.
 ## Objectives
 - [ ] Gather supplies <!-- qj:id=example-uuid-1 -->
     - [x] Pack a map <!-- qj:id=example-uuid-2  -->
-
-Objective IDs are generated automatically during migration.
-The IDs above are illustrative; generated IDs use UUIDs.
 
 ## Notes
 Optional supporting information.
