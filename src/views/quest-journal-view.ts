@@ -429,12 +429,8 @@ export class QuestJournalView extends ItemView {
 		});
 	}
 
-	private render(): void {
-		const root = this.contentEl;
-		root.empty();
-		root.addClass('quest-journal');
-
-		const header = root.createDiv({ cls: 'quest-header' });
+	private renderHeader(container: HTMLElement): void {
+		const header = container.createDiv({ cls: 'quest-header' });
 		header.createEl('h2', { text: 'Quest journal' });
 
 		const refreshButton = header.createEl('button', {
@@ -445,8 +441,10 @@ export class QuestJournalView extends ItemView {
 		refreshButton.addEventListener('click', () => {
 			void this.refresh();
 		});
+	}
 
-		const tabs = root.createDiv({ cls: 'quest-tabs' });
+	private renderTabs(container: HTMLElement): void {
+		const tabs = container.createDiv({ cls: 'quest-tabs' });
 
 		const tabNames: { id: JournalTab; label: string }[] = [
 			{ id: 'all', label: 'All' },
@@ -468,26 +466,19 @@ export class QuestJournalView extends ItemView {
 				this.render();
 			});
 		}
+	}
 
-		const layout = root.createDiv({
-			cls: 'quest-layout' + (this.showingDetail ? ' show-detail' : ''),
-		});
-
-		const list = layout.createDiv({ cls: 'quest-list' });
-		const detail = layout.createDiv({ cls: 'quest-detail' });
-
-		const visible = this.getVisibleQuests();
-
+	private renderQuestList(container: HTMLElement, visible: Quest[]): void {
 		for (const type of ['main', 'side'] as QuestType[]) {
 			const group = visible.filter((quest) => quest.type === type);
 			if (group.length === 0) continue;
 
-			list.createEl('h4', {
+			container.createEl('h4', {
 				text: `${type === 'main' ? 'Main' : 'Side'} Quests (${group.length})`,
 			});
 
 			for (const quest of group) {
-				const row = list.createDiv({
+				const row = container.createDiv({
 					cls:
 						'quest-list-item' +
 						(quest.file.path === this.selectedPath
@@ -546,20 +537,21 @@ export class QuestJournalView extends ItemView {
 				});
 			}
 		}
+	}
 
-		const selected = visible.find(
-			(quest) => quest.file.path === this.selectedPath,
-		);
-
+	private renderQuestDetail(
+		container: HTMLElement,
+		selected: Quest | undefined,
+	): void {
 		if (!selected) {
-			detail.createEl('p', {
+			container.createEl('p', {
 				text: 'Select a quest to view its details.',
 				cls: 'quest-muted',
 			});
 			return;
 		}
 
-		const back = detail.createEl('button', {
+		const back = container.createEl('button', {
 			text: '← back to quests',
 			cls: 'quest-back',
 		});
@@ -570,51 +562,77 @@ export class QuestJournalView extends ItemView {
 			this.render();
 		});
 
-		detail.createEl('h2', { text: selected.title });
+		container.createEl('h2', { text: selected.title });
 
-		this.renderQuestStatus(detail, selected);
+		this.renderQuestStatus(container, selected);
 
 		if (selected.selected) {
-			detail.createDiv({ cls: 'quest-muted', text: 'Prioritised' });
+			container.createDiv({ cls: 'quest-muted', text: 'Prioritised' });
 		}
 
-		this.renderEditNotice(detail, selected);
+		this.renderEditNotice(container, selected);
 
 		if (selected.deadline) {
-			detail.createEl('p', {
+			container.createEl('p', {
 				text: `Deadline: ${selected.deadline}`,
 				cls: 'quest-muted',
 			});
 		}
 
-		detail.createEl('h3', { text: 'Description' });
-		detail.createEl('p', {
+		container.createEl('h3', { text: 'Description' });
+		container.createEl('p', {
 			text: selected.description || 'No description.',
 		});
 
-		detail.createEl('h3', { text: 'Objectives' });
+		container.createEl('h3', { text: 'Objectives' });
 
 		if (selected.objectives.length === 0) {
-			detail.createEl('p', {
+			container.createEl('p', {
 				text: 'No objectives.',
 				cls: 'quest-muted',
 			});
 		}
 
 		// Render objectives
-		this.renderObjectives(detail, selected.objectives, selected);
+		this.renderObjectives(container, selected.objectives, selected);
 
 		if (selected.notes) {
-			detail.createEl('h3', { text: 'Notes' });
-			detail.createEl('p', { text: selected.notes });
+			container.createEl('h3', { text: 'Notes' });
+			container.createEl('p', { text: selected.notes });
 		}
 
-		const openNote = detail.createEl('button', {
+		const openNote = container.createEl('button', {
 			text: 'Open source note',
 		});
 
 		openNote.addEventListener('click', () => {
 			void this.app.workspace.getLeaf('tab').openFile(selected.file);
 		});
+	}
+
+	private render(): void {
+		const root = this.contentEl;
+		root.empty();
+		root.addClass('quest-journal');
+
+		this.renderHeader(root);
+		this.renderTabs(root);
+
+		const layout = root.createDiv({
+			cls: 'quest-layout' + (this.showingDetail ? ' show-detail' : ''),
+		});
+
+		const list = layout.createDiv({ cls: 'quest-list' });
+		const detail = layout.createDiv({ cls: 'quest-detail' });
+
+		const visible = this.getVisibleQuests();
+
+		this.renderQuestList(list, visible);
+
+		const selected = visible.find(
+			(quest) => quest.file.path === this.selectedPath,
+		);
+
+		this.renderQuestDetail(detail, selected);
 	}
 }
