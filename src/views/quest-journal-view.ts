@@ -43,6 +43,12 @@ export class QuestJournalView extends ItemView {
 	private showingDetail = false;
 	private objectiveExpansionOverrides = new Map<string, boolean>();
 	private expandedStatusQuestPath: string | null = null;
+	private layoutContainer!: HTMLElement;
+	private listContainer!: HTMLElement;
+	private detailContainer!: HTMLElement;
+	private tabButtons = new Map<JournalTab, HTMLButtonElement>();
+	private isOpen: boolean = false;
+	private viewGeneration = 0;
 
 	constructor(
 		leaf: WorkspaceLeaf,
@@ -68,12 +74,28 @@ export class QuestJournalView extends ItemView {
 	}
 
 	async onOpen(): Promise<void> {
+		this.initalizeLayout();
+		this.viewGeneration++;
+		this.isOpen = true;
 		await this.refresh();
+	}
+
+	async onClose(): Promise<void> {
+		this.isOpen = false;
+		this.viewGeneration++;
 	}
 
 	async refresh(): Promise<void> {
 		//console.debug('Quest Journal: refresh', performance.now());
-		this.quests = await loadQuests(this.app);
+		if (!this.isOpen) return;
+
+		const generation = this.viewGeneration;
+
+		const quests = await loadQuests(this.app);
+
+		if (!this.isOpen || generation !== this.viewGeneration) return;
+
+		this.quests = quests;
 
 		if (
 			!this.quests.some((quest) => quest.file.path === this.selectedPath)
@@ -81,7 +103,6 @@ export class QuestJournalView extends ItemView {
 			this.selectedPath = this.quests[0]?.file.path ?? null;
 			this.expandedStatusQuestPath = null;
 		}
-
 		this.render();
 	}
 
@@ -322,6 +343,61 @@ export class QuestJournalView extends ItemView {
 		}
 	}
 
+	private initalizeLayout(): void {
+		const root = this.containerEl;
+
+		root.empty();
+		root.addClass('quest-journal');
+
+		this.renderHeader(root);
+
+		const tabsContainer = root.createDiv({ cls: 'quest-tabs' });
+
+		this.initializeTabs(tabsContainer);
+
+		this.layoutContainer = root.createDiv({ cls: 'quest-layout' });
+
+		this.listContainer = this.layoutContainer.createDiv({
+			cls: 'quest-list',
+		});
+
+		this.detailContainer = this.layoutContainer.createDiv({
+			cls: 'quest-detail',
+		});
+	}
+
+	private initializeTabs(container: HTMLElement): void {
+		this.tabButtons.clear();
+
+		const tabNames: { id: JournalTab; label: string }[] = [
+			{ id: 'all', label: 'All' },
+			{ id: 'main', label: 'Main' },
+			{ id: 'side', label: 'Side' },
+			{ id: 'selected', label: 'Selected' },
+		];
+
+		for (const tab of tabNames) {
+			const button = container.createEl('button', {
+				text: tab.label,
+			});
+
+			this.tabButtons.set(tab.id, button);
+
+			button.addEventListener('click', () => {
+				this.activeTab = tab.id;
+				this.showingDetail = false;
+				this.expandedStatusQuestPath = null;
+				this.render();
+			});
+		}
+	}
+
+	private updateActiveTab(): void {
+		for (const [id, button] of this.tabButtons) {
+			button.toggleClass('is-active', id === this.activeTab);
+		}
+	}
+
 	private renderEditNotice(container: HTMLElement, quest: Quest): void {
 		const editState = getQuestEditState(quest);
 
@@ -444,8 +520,6 @@ export class QuestJournalView extends ItemView {
 	}
 
 	private renderTabs(container: HTMLElement): void {
-		const tabs = container.createDiv({ cls: 'quest-tabs' });
-
 		const tabNames: { id: JournalTab; label: string }[] = [
 			{ id: 'all', label: 'All' },
 			{ id: 'main', label: 'Main' },
@@ -454,7 +528,7 @@ export class QuestJournalView extends ItemView {
 		];
 
 		for (const tab of tabNames) {
-			const button = tabs.createEl('button', {
+			const button = container.createEl('button', {
 				text: tab.label,
 				cls: this.activeTab === tab.id ? 'is-active' : '',
 			});
@@ -611,28 +685,21 @@ export class QuestJournalView extends ItemView {
 	}
 
 	private render(): void {
-		const root = this.contentEl;
-		root.empty();
-		root.addClass('quest-journal');
+		if (!this.isOpen) return;
 
-		this.renderHeader(root);
-		this.renderTabs(root);
-
-		const layout = root.createDiv({
-			cls: 'quest-layout' + (this.showingDetail ? ' show-detail' : ''),
-		});
-
-		const list = layout.createDiv({ cls: 'quest-list' });
-		const detail = layout.createDiv({ cls: 'quest-detail' });
+		this.listContainer.empty();
+		this.detailContainer.empty();
+		this.layoutContainer.toggleClass('show-detail', this.showingDetail);
+		this.updateActiveTab();
 
 		const visible = this.getVisibleQuests();
 
-		this.renderQuestList(list, visible);
+		this.renderQuestList(this.listContainer, visible);
 
 		const selected = visible.find(
 			(quest) => quest.file.path === this.selectedPath,
 		);
 
-		this.renderQuestDetail(detail, selected);
+		this.renderQuestDetail(this.detailContainer, selected);
 	}
 }
